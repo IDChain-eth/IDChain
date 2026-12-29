@@ -36,14 +36,24 @@ def main():
 
         print(f"\n{time.strftime('%X %x')} locked at {last_seen_block}")
         # wait random time to allow generally only one node rewind
-        random_wait = random.randint(0, RANDOM_WAITING_TIME)
+        random_wait = CHECK_INTERVAL + random.randint(0, RANDOM_WAITING_TIME)
         print(f'waiting for {random_wait} seconds before rewind')
         time.sleep(random_wait)
+        locked_block_number = block_number
         # check if deadlock resolved by rewinding other nodes
         block_number = execute("eth_blockNumber", [])
         block = execute("eth_getBlockByNumber", [block_number, True])
         if time.time() - int(block['timestamp'], 16) < REWIND_AFTER:
             print('deadlock seems to be resolved by others')
+            continue
+        # The newest block is still old, but its number changed during the
+        # sleep above, so this node is catching up, not deadlocked.
+        # last_seen_block was read before the sleep, so rewinding to it would
+        # undo every block imported since. Geth keeps the state of only the
+        # latest blocks, and it resets to block 0 if a rewind reaches a block
+        # whose state is gone.
+        if block_number != locked_block_number:
+            print('node is catching up, not rewinding')
             continue
         rewind(last_seen_block)
 
